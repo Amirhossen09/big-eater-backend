@@ -259,7 +259,7 @@ app.delete('/api/admin/coupons/:id', (req, res) => {
 });
 
 app.post('/api/coupons/validate', (req, res) => {
-    db.get("SELECT * FROM coupons WHERE code = ? AND is_active = 1", [req.body.code.toUpperCase()], (err, row) => {
+    db.get("SELECT * FROM coupons WHERE UPPER(code) = UPPER(?) AND is_active = 1", [req.body.code], (err, row) => {
         if (err || !row) return res.status(404).json({ message: 'نامعتبر است' });
         res.status(200).json({ discount_percent: row.discount_percent });
     });
