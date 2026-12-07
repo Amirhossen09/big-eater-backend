@@ -1,16 +1,17 @@
-requ('dotenv').config();
-const expireress = require('express');
+require('dotenv').config();
+const express = require('express');
 const cors = require('cors');
 const db = require('./database'); 
+const notifier = require('./notifier'); // 🌟 این خط برای ارسال ایمیل/پیامک خیلی مهمه
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3000; // 🌟 رفع مشکل 
 
 app.use(express.json());
 app.use(cors());
 
 // ==========================================
-// 1. API ثبت‌نام
+// 1. ثبت‌نام
 // ==========================================
 app.post('/api/register', (req, res) => {
     const { name, email, password } = req.body;
@@ -26,7 +27,7 @@ app.post('/api/register', (req, res) => {
 });
 
 // ==========================================
-// 2. API ورود (بدون توکن)
+// 2. ورود
 // ==========================================
 app.post('/api/login', (req, res) => {
     const { email, password } = req.body;
@@ -46,11 +47,11 @@ app.post('/api/login', (req, res) => {
 });
 
 // ==========================================
-// 3. API رزروها
+// 3. رزروها
 // ==========================================
 app.post('/api/reserve', (req, res) => {
     const { user_email, date, time, people, phone } = req.body;
-    if (!user_email || !time || !people || !phone) return res.status(400).json({ message: 'لطفا همه فیلدها را پر کنید' });
+    if (!user_email || !date || !time || !people || !phone) return res.status(400).json({ message: 'لطفا همه فیلدها را پر کنید' });
     const query = 'INSERT INTO reservations (user_email, date, time, people, phone) VALUES (?, ?, ?, ?, ?)';
     db.run(query, [user_email, date, time, people, phone], function(err) {
         if (err) return res.status(500).json({ message: 'خطا در ثبت رزرو' });
@@ -76,20 +77,20 @@ app.delete('/api/reserve/:id', (req, res) => {
 });
 
 // ==========================================
-// 4. API سفارش‌ها
+// 4. سفارش‌ها
 // ==========================================
 app.post('/api/order', (req, res) => {
     const { user_email, items, total_price, date, address, phone } = req.body;
     if (!user_email || !items || !total_price || !date || !address || !phone) return res.status(400).json({ message: 'اطلاعات سفارش ناقص است' });
     const itemsString = JSON.stringify(items);
-    const query = 'INSERT INTO orders (user_email, items, total_price, date, status, address, phone) VALUES (?, ?, ?, ?, "pending", ?, ?)';
-   db.run(query, [user_email, itemsString, total_price, date, address, phone], function(err) {
+    const query = `INSERT INTO orders (user_email, items, total_price, date, status, address, phone) VALUES (?, ?, ?, ?, "pending", ?, ?)`;
+    db.run(query, [user_email, itemsString, total_price, date, address, phone], function(err) {
         if (err) {
             console.error(err);
             return res.status(500).json({ message: 'خطا در ثبت سفارش' });
         }
         res.status(201).json({ message: 'سفارش با موفقیت ثبت شد' });
-    });
+    }); 
 });
 
 app.get('/api/my-orders', (req, res) => {
@@ -110,7 +111,6 @@ app.delete('/api/order/:id', (req, res) => {
     });
 });
 
-// پرداخت سفارش
 app.put('/api/pay/:id', (req, res) => {
     db.run('UPDATE orders SET status = "paid" WHERE id = ?', [req.params.id], function(err) {
         if (err) return res.status(500).json({ message: 'خطا در پرداخت سفارش' });
@@ -119,7 +119,7 @@ app.put('/api/pay/:id', (req, res) => {
 });
 
 // ==========================================
-// 5. API نظرات و امتیازها
+// 5. نظرات و امتیازها
 // ==========================================
 app.post('/api/comments', (req, res) => {
     const { user_name, comment_text, date } = req.body;
@@ -164,15 +164,24 @@ app.put('/api/admin/orders/:id', (req, res) => {
     db.run('UPDATE orders SET status = ? WHERE id = ?', [status, req.params.id], function(err) {
         if (err) return res.status(500).json({ message: 'خطا' });
         res.status(200).json({ message: 'تغییر کرد' });
+        
+        if(status === 'shipping') {
+            db.get('SELECT * FROM orders WHERE id = ?', [req.params.id], (err, order) => {
+                if(order) {
+                    notifier.sendEmail(order.user_email, "سفارش در حال ارسال", "سفارش شما ارسال شد.").catch(e => console.log(e));
+                    notifier.sendSMS(order.phone, "Big Eater: سفارش شما ارسال شد.").catch(e => console.log(e));
+                }
+            });
+        }
     });
 });
-
 app.delete('/api/admin/orders/:id', (req, res) => {
     db.run('DELETE FROM orders WHERE id = ?', [req.params.id], function(err) {
         if (err) return res.status(500).json({ message: 'خطا' });
         res.status(200).json({ message: 'حذف شد' });
     });
-}); 
+});
+
 app.get('/api/admin/users', (req, res) => {
     db.all('SELECT id, name, email, is_admin FROM users ORDER BY id DESC', [], (err, rows) => {
         if (err) return res.status(500).json({ message: 'خطا' });
@@ -260,13 +269,12 @@ app.delete('/api/admin/coupons/:id', (req, res) => {
 
 app.post('/api/coupons/validate', (req, res) => {
     db.get("SELECT * FROM coupons WHERE UPPER(code) = UPPER(?) AND is_active = 1", [req.body.code], (err, row) => {
-    
         if (err || !row) return res.status(404).json({ message: 'نامعتبر است' });
         res.status(200).json({ discount_percent: row.discount_percent });
     });
 });
 // ==========================================
-// ارسال پیام سفارشی توسط ادمین
+// 7. ارسال پیام سفارشی توسط ادمین
 // ==========================================
 app.post('/api/admin/send-custom-message', async (req, res) => {
     const { target, type, subject, message } = req.body;
@@ -288,6 +296,10 @@ app.post('/api/admin/send-custom-message', async (req, res) => {
         res.status(500).json({ message: 'خطا در ارسال پیام. لاگ‌های سرور را بررسی کنید.' });
     }
 });
+
+// ==========================================
+// روشن کردن سرور (باید همیشه آخرین خط باشد)
+// ==========================================
 app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
 });
