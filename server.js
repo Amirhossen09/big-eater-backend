@@ -264,6 +264,29 @@ app.post('/api/coupons/validate', (req, res) => {
         res.status(200).json({ discount_percent: row.discount_percent });
     });
 });
+// ==========================================
+// ارسال پیام سفارشی توسط ادمین
+// ==========================================
+app.post('/api/admin/send-custom-message', async (req, res) => {
+    const { target, type, subject, message } = req.body;
+
+    if (!target  !type  !message) {
+        return res.status(400).json({ message: 'لطفاً گیرنده، نوع ارسال و متن پیام را وارد کنید' });
+    }
+
+    try {
+        if (type === 'email' || type === 'both') {
+            await notifier.sendEmail(target, subject || 'پیام از رستوران Big Eater', message);
+        }
+        if (type === 'sms' || type === 'both') {
+            await notifier.sendSMS(target, message);
+        }
+        res.status(200).json({ message: 'پیام با موفقیت ارسال شد' });
+    } catch (error) {
+        console.error("خطا در ارسال پیام سفارشی:", error);
+        res.status(500).json({ message: 'خطا در ارسال پیام. لاگ‌های سرور را بررسی کنید.' });
+    }
+});
 
 app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
