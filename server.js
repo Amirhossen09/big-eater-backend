@@ -1,5 +1,5 @@
-require('dotenv').config();
-const express = require('express');
+requ('dotenv').config();
+const expireress = require('express');
 const cors = require('cors');
 const db = require('./database'); 
 
@@ -260,6 +260,7 @@ app.delete('/api/admin/coupons/:id', (req, res) => {
 
 app.post('/api/coupons/validate', (req, res) => {
     db.get("SELECT * FROM coupons WHERE UPPER(code) = UPPER(?) AND is_active = 1", [req.body.code], (err, row) => {
+    
         if (err || !row) return res.status(404).json({ message: 'نامعتبر است' });
         res.status(200).json({ discount_percent: row.discount_percent });
     });
@@ -270,7 +271,7 @@ app.post('/api/coupons/validate', (req, res) => {
 app.post('/api/admin/send-custom-message', async (req, res) => {
     const { target, type, subject, message } = req.body;
 
-    if (!target  !type  !message) {
+    if (!target || !type || !message) {
         return res.status(400).json({ message: 'لطفاً گیرنده، نوع ارسال و متن پیام را وارد کنید' });
     }
 
@@ -287,7 +288,6 @@ app.post('/api/admin/send-custom-message', async (req, res) => {
         res.status(500).json({ message: 'خطا در ارسال پیام. لاگ‌های سرور را بررسی کنید.' });
     }
 });
-
 app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
 });
