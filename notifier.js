@@ -1,65 +1,34 @@
 require('dotenv').config();
-
-const nodemailer = require('nodemailer');
+const { Resend } = require('resend');
 const axios = require('axios');
 
-// تنظیمات ارسال ایمیل
-const transporter = nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 587,
-    secure: false,
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS
-    }
-});
+// تنظیم Resend با API Key
+const resend = new Resend(process.env.RESEND_API_KEY || 're_123456789');
 
-// تابع ارسال ایمیل
+// ۱. تابع ارسال ایمیل با Resend (HTTP API به جای SMTP)
 async function sendEmail(to, subject, text) {
     try {
-        const mailOptions = {
-            from: process.env.EMAIL_USER,
-            to: to,
+        const data = await resend.emails.send({
+            from: 'onboarding@resend.dev', // برای تست، از این آدرس استفاده کن
+            to: [to],
             subject: subject,
             text: text
-        };
-
-        const info = await transporter.sendMail(mailOptions);
-
-        console.log("ایمیل با موفقیت ارسال شد:", info.response);
-
+        });
+        console.log("✅ ایمیل با Resend ارسال شد:", data);
     } catch (error) {
-        console.error("خطا در ارسال ایمیل:", error.message);
-        throw error;
+        console.error("❌ خطا در ارسال ایمیل با Resend:", error);
     }
 }
 
-// تابع ارسال پیامک با کاوه نگار
+// ۲. تابع ارسال پیامک (همان کد قبلی)
 async function sendSMS(receptor, message) {
     try {
-       const url = "https://api.kavenegar.com/v1/" + process.env.KAVENEGAR_API_KEY + "/sms/send.json"; 
-
-        const params = {
-            receptor: receptor,
-            message: message
-        };
-
-        const response = await axios.get(url, { params });
-
-        console.log("پیامک با موفقیت ارسال شد:", response.data);
-
+        const url = `https://api.kavenegar.com/v1/${process.env.KAVENEGAR_API_KEY}/sms/send.json`;
+        const response = await axios.get(url, { params: { receptor: receptor, message: message } });
+        console.log("✅ پیامک ارسال شد:", response.data);
     } catch (error) {
-        console.error(
-            "خطا در ارسال پیامک:",
-            error.response ? error.response.data : error.message
-        );
-
-        throw error;
+        console.error("❌ خطا در ارسال پیامک:", error.response ? error.response.data : error.message);
     }
 }
 
-// خروجی توابع
-module.exports = {
-    sendEmail,
-    sendSMS
-};
+module.exports = { sendEmail, sendSMS };
